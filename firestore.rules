@@ -1,0 +1,225 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(slug) {
+      return slug is string && slug.size() > 0 && slug.size() <= 100 && slug.matches('^[a-z0-9\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'starpitdev@gmail.com';
+    }
+
+    function isValidOptionalUrl(data, field) {
+      return !(field in data) || (
+        data[field] is string &&
+        data[field].size() <= 500 &&
+        (data[field] == '' || data[field].matches('^(https?://|/).+$'))
+      );
+    }
+
+    function isValidComment(data, slug) {
+      return data.keys().hasAll(['slug', 'userId', 'userName', 'text', 'likesCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['slug', 'userId', 'userName', 'userPhoto', 'text', 'likesCount', 'createdAt', 'updatedAt'])
+        && data.slug == slug
+        && data.slug is string && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.userId is string && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80
+        && isValidOptionalUrl(data, 'userPhoto')
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.likesCount is int && data.likesCount >= 0 && data.likesCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCommentLike(data, userId) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && data.userId == userId
+        && data.userId is string && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt == request.time;
+    }
+
+    function isValidNovelLike(data, userId, slug) {
+      return data.keys().hasAll(['userId', 'slug', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'slug', 'createdAt'])
+        && data.userId == userId
+        && data.userId is string && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slug == slug
+        && data.slug is string && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.createdAt == request.time;
+    }
+
+    function isValidBookmark(data, userId, slug) {
+      return data.keys().hasAll(['userId', 'slug', 'judul', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'slug', 'judul', 'cover', 'author', 'genre', 'createdAt'])
+        && data.userId == userId
+        && data.userId is string && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slug == slug
+        && data.slug is string && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.judul is string && data.judul.size() >= 1 && data.judul.size() <= 160
+        && isValidOptionalUrl(data, 'cover')
+        && (!('author' in data) || (data.author is string && data.author.size() <= 100))
+        && (!('genre' in data) || (data.genre is string && data.genre.size() <= 60))
+        && data.createdAt == request.time;
+    }
+
+    function isValidLikedNovel(data, userId, slug) {
+      return data.keys().hasAll(['userId', 'slug', 'judul', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'slug', 'judul', 'cover', 'genre', 'createdAt'])
+        && data.userId == userId
+        && data.userId is string && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.slug == slug
+        && data.slug is string && data.slug.size() <= 100 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.judul is string && data.judul.size() >= 1 && data.judul.size() <= 160
+        && isValidOptionalUrl(data, 'cover')
+        && (!('genre' in data) || (data.genre is string && data.genre.size() <= 60))
+        && data.createdAt == request.time;
+    }
+
+    function isValidUserPublicProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'photoURL', 'updatedAt'])
+        && data.userId == userId
+        && data.userId is string && data.userId.size() <= 128 && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && isValidOptionalUrl(data, 'photoURL')
+        && data.updatedAt == request.time;
+    }
+
+    // Comments per novel
+    match /novels/{slug}/comments/{commentId} {
+      allow get: if isValidSlug(slug) && isValidId(commentId);
+      allow list: if isValidSlug(slug) && resource.data.slug == slug;
+
+      allow create: if isSignedIn()
+        && isValidSlug(slug)
+        && isValidId(commentId)
+        && isValidComment(incoming(), slug)
+        && incoming().userId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidSlug(slug)
+        && isValidId(commentId)
+        && isValidComment(incoming(), slug)
+        && incoming().slug == existing().slug
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Owner edits comment text
+          (isOwner(existing().userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt'])) ||
+          // Action 2: Authenticated user increments like count atomically with like doc
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount + 1
+            && !exists(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)/likes/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)/likes/$(request.auth.uid))) ||
+          // Action 3: Authenticated user decrements like count atomically when removing like doc
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount == existing().likesCount - 1
+            && incoming().likesCount >= 0
+            && exists(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)/likes/$(request.auth.uid))
+            && !existsAfter(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)/likes/$(request.auth.uid))) ||
+          // Admin override
+          isAdmin()
+        );
+
+      allow delete: if isValidSlug(slug) && isValidId(commentId) && (isOwner(existing().userId) || isAdmin());
+
+      // 1 user 1 like per comment
+      match /likes/{userId} {
+        allow get: if isValidSlug(slug) && isValidId(commentId) && isValidId(userId) && isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidSlug(slug)
+          && isValidId(commentId)
+          && isValidId(userId)
+          && isValidCommentLike(incoming(), userId)
+          && exists(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId))
+          && getAfter(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)).data.likesCount
+             == get(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)).data.likesCount + 1;
+        allow delete: if isOwner(userId)
+          && isValidSlug(slug)
+          && isValidId(commentId)
+          && isValidId(userId)
+          && exists(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId))
+          && getAfter(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)).data.likesCount
+             == get(/databases/$(database)/documents/novels/$(slug)/comments/$(commentId)).data.likesCount - 1;
+      }
+    }
+
+    // 1 user 1 like per novel
+    match /novels/{slug}/likes/{userId} {
+      allow get: if isValidSlug(slug) && isValidId(userId) && isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidSlug(slug)
+        && isValidId(userId)
+        && isValidNovelLike(incoming(), userId, slug);
+      allow delete: if isOwner(userId) && isValidSlug(slug) && isValidId(userId);
+    }
+
+    // Private per-user bookmarks
+    match /users/{userId}/bookmarks/{slug} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidSlug(slug);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidSlug(slug)
+        && isValidBookmark(incoming(), userId, slug);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidSlug(slug);
+    }
+
+    // Private per-user liked novels index
+    match /users/{userId}/likedNovels/{slug} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidSlug(slug);
+      allow list: if isOwner(userId) && isValidId(userId) && resource.data.userId == request.auth.uid;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidSlug(slug)
+        && isValidLikedNovel(incoming(), userId, slug);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidSlug(slug);
+    }
+
+    // Split non-PII public profile
+    match /users/{userId}/public/profile {
+      allow get: if isValidId(userId);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPublicProfile(incoming(), userId);
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserPublicProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+    }
+  }
+}
