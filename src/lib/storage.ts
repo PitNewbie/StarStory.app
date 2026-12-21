@@ -14,7 +14,7 @@ export interface StoredBookmarkItem {
   createdAt: string;
 }
 
-const DEFAULT_API_BASE = (import.meta.env.VITE_WEB2_API_URL || '').trim().replace(/\/+$/, '');
+const DEFAULT_API_BASE = (import.meta.env.VITE_WEB2_API_URL || 'https://create-starstory.starpit.my.id').trim().replace(/\/+$/, '');
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
   darkMode: false,
