@@ -84,7 +84,6 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState('Semua');
   const [sortBy, setSortBy] = useState<'terbaru' | 'terpopuler' | 'rating'>('terbaru');
-  const [apiInput, setApiInput] = useState(settings.apiBaseUrl);
 
   const navigate = (next: Web1Route) => {
     setRoute(next);
