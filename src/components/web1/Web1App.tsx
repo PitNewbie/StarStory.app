@@ -21,7 +21,6 @@ import {
   loadAllProgress,
 } from '../../lib/storage.ts';
 import {
-  clearWeb1ApiCache,
   fetchNovelList,
   fetchRanking,
 } from '../../lib/web1Api.ts';
@@ -84,7 +83,6 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState('Semua');
   const [sortBy, setSortBy] = useState<'terbaru' | 'terpopuler' | 'rating'>('terbaru');
-  const [apiInput, setApiInput] = useState(settings.apiBaseUrl);
 
   const navigate = (next: Web1Route) => {
     setRoute(next);
@@ -127,7 +125,7 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
     setLoadError(null);
     if (!settings.apiBaseUrl) {
       setLoading(false);
-      setLoadError('URL API Web 2 belum diatur. Buka tab Akun → Base URL API Web 2 atau atur VITE_WEB2_API_URL.');
+      setLoadError('Katalog novel belum tersedia saat ini. Silakan coba lagi nanti.');
       return;
     }
     try {
@@ -138,7 +136,7 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
       setNovels(listRes.novels);
       setRanking(rankRes.ranking);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Gagal terhubung ke API Web 2.');
+      setLoadError(err instanceof Error ? err.message : 'Gagal memuat katalog novel. Silakan coba lagi nanti.');
     } finally {
       setLoading(false);
     }
@@ -247,11 +245,11 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
             <p className="text-sm text-rose-700 dark:text-rose-300">{loadError}</p>
             <button
               type="button"
-              onClick={() => (settings.apiBaseUrl ? void loadData(true) : navigate({ view: 'account' }))}
+              onClick={() => void loadData(true)}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-800 dark:text-rose-200 underline whitespace-nowrap shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>{settings.apiBaseUrl ? 'Coba lagi' : 'Atur URL API'}</span>
+              <span>Coba lagi</span>
             </button>
           </div>
         )}
@@ -460,7 +458,7 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
                       <div className="min-w-0 space-y-1">
                         <p className="font-semibold text-sm truncate">{bm.judul}</p>
                         <p className="text-xs text-slate-500 truncate">{bm.author} · {bm.genre}</p>
-                      </div>
+                       </div>
                     </button>
                     <button
                       type="button"
@@ -583,7 +581,7 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
             </section>
 
             <section className="space-y-5 pt-4 border-t border-slate-200 dark:border-slate-800">
-              <h2 className="font-display text-lg font-bold">Pengaturan Baca & API Web 2</h2>
+              <h2 className="font-display text-lg font-bold">Pengaturan Baca</h2>
               <div className="flex items-center justify-between gap-4 py-2">
                 <div>
                   <p className="text-sm font-medium">Mode Gelap</p>
@@ -624,28 +622,6 @@ export function Web1App({ settings, onUpdateSettings }: Web1AppProps) {
                     className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700"
                   >
                     {settings.fontFamily === 'serif' ? 'Serif' : 'Sans'}
-                  </button>
-                </div>
-              </div>
-              <div className="space-y-2 py-2">
-                <label className="text-sm font-medium block">Base URL API Web 2 (Panel)</label>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="url"
-                    value={apiInput}
-                    onChange={(e) => setApiInput(e.target.value)}
-                    placeholder="https://panel-kamu.domain.com"
-                    className="flex-1 h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearWeb1ApiCache();
-                      onUpdateSettings({ apiBaseUrl: apiInput.trim().replace(/\/+$/, '') });
-                    }}
-                    className="px-4 h-10 text-xs font-semibold rounded-lg bg-slate-900 text-white dark:bg-amber-500 dark:text-slate-950"
-                  >
-                    Simpan & Refresh
                   </button>
                 </div>
               </div>
